@@ -1,0 +1,180 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sol TX Tool</title>
+</head>
+<body>
+    <header class="header">
+        <div class="container header-content">
+            <div>
+                <h1>Sol TX Tool</h1>
+                <p>Local Solana Transaction Signer & Broadcaster</p>
+            </div>
+            <span class="version">v0.1.0</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="toolbar">
+            <span class="local-status">
+                <span class="status-dot"></span>
+                Local Application
+            </span>
+            <div class="network-selector">
+                <label for="network">Network:</label>
+                <select id="network">
+                    <option value="devnet">Devnet</option>
+                    <option value="mainnet" disabled>Mainnet</option>
+                </select>
+            </div>
+        </div>
+
+        <nav class="tabs" aria-label="Transaction tools">
+            <button class="tab active" data-tab="verify">Verify</button>
+            <button class="tab" data-tab="sign">Sign</button>
+            <button class="tab" data-tab="broadcast">Broadcast</button>
+        </nav>
+
+        <section id="verify" class="tab-content">
+            <h2>Verify Transaction</h2>
+            <p class="description">
+                Decode and inspect a serialized Solana transaction before signing.
+            </p>
+
+            <div class="form-group">
+                <label for="verify-transaction">Raw Transaction (Base64)</label>
+                <textarea id="verify-transaction" rows="6"
+                    placeholder="Paste your serialized transaction here..."
+                    spellcheck="false"></textarea>
+            </div>
+
+            <button id="verify-btn" class="btn btn-primary" disabled>
+                Verify Transaction
+            </button>
+
+            <div id="instruction-details"></div>
+
+            <div class="result">
+                <h3>Transaction Details</h3>
+                <dl class="details">
+                    <dt>Transaction Version</dt>
+                    <dd id="tx-version">—</dd>
+                    <dt>Fee Payer</dt>
+                    <dd id="tx-fee-payer">—</dd>
+                    <dt>Recent Blockhash</dt>
+                    <dd id="tx-blockhash">—</dd>
+                    <dt>Required Signers</dt>
+                    <dd id="tx-signers">—</dd>
+                    <dt>Signature Status</dt>
+                    <dd id="tx-signature-status">—</dd>
+                    <dt>Instructions</dt>
+                    <dd id="tx-instructions">—</dd>
+                    <dt>Transaction Checks</dt>
+                    <dd id="tx-verification">—</dd>
+                    <dt>RPC Checks</dt>
+                    <dd id="tx-rpc-verification">—</dd>
+                </dl>
+            </div>
+        </section>
+
+        <section id="sign" class="tab-content" hidden>
+            <h2>Sign Transaction</h2>
+            <p class="description">
+                Sign a verified transaction using your local Solana keypair.
+            </p>
+
+            <div class="notice">
+                Never share your private key or upload it to an external website.
+                Private keys are processed locally and are not sent to the RPC server.
+                Network access is required for transaction verification.
+            </div>
+
+            <div class="form-group">
+                <label for="sign-transaction">Unsigned Transaction (Base64)</label>
+                <textarea id="sign-transaction" rows="6"
+                    placeholder="Paste your unsigned transaction here..."
+                    spellcheck="false"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="keypair-file">Local Keypair File</label>
+                <input type="file" id="keypair-file" accept=".json" disabled>
+                <small>Select your Solana keypair JSON file.</small>
+            </div>
+
+            <div class="signing-divider">OR</div>
+
+            <div class="form-group">
+                <label for="private-key">Private Key (Base58)</label>
+                <input type="password" id="private-key"
+                    placeholder="Enter your Solana private key"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    disabled>
+                <small>Enter your exported Base58 private key.</small>
+            </div>
+
+            <button id="sign-btn" class="btn btn-primary" disabled>
+                Sign Transaction
+            </button>
+
+            <div class="result">
+                <div class="form-group">
+                    <label for="signed-transaction">Signed Transaction (Base64)</label>
+                    <textarea id="signed-transaction" rows="5" readonly
+                        placeholder="Signed transaction will appear here..."></textarea>
+                </div>
+                <button id="copy-signed-btn" class="btn btn-secondary" disabled>
+                    Copy Signed Transaction
+                </button>
+            </div>
+        </section>
+
+        <section id="broadcast" class="tab-content" hidden>
+            <h2>Broadcast Transaction</h2>
+            <p class="description">
+                Submit a signed transaction to the Solana blockchain.
+            </p>
+
+            <div class="form-group">
+                <label for="rpc-url">RPC Endpoint</label>
+                <input type="url" id="rpc-url"
+                    value="https://api.devnet.solana.com"
+                    spellcheck="false">
+            </div>
+
+            <div class="form-group">
+                <label for="broadcast-transaction">Signed Transaction (Base64)</label>
+                <textarea id="broadcast-transaction" rows="6"
+                    placeholder="Paste your signed transaction here..."
+                    spellcheck="false"></textarea>
+            </div>
+
+            <button id="broadcast-btn" class="btn btn-primary" disabled>
+                Broadcast Transaction
+            </button>
+
+            <div class="result">
+                <h3>Transaction Result</h3>
+                <dl class="details">
+                    <dt>Transaction Signature</dt>
+                    <dd id="broadcast-signature">—</dd>
+                    <dt>Status</dt>
+                    <dd id="broadcast-status">Not submitted</dd>
+                </dl>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer container">
+        <p>Sol TX Tool &middot; Non-custodial &middot; Open Source</p>
+        <small>Development version — Devnet testing only.</small>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>
