@@ -1,6 +1,9 @@
 
 import "./style.css";
 import bs58 from "bs58";
+import { decodeIdlInstruction } from "./idlDecoder.js";
+import truthDevnetIdl from "./idls/truth-devnet.json";
+import truthMainnetIdl from "./idls/truth-mainnet.json";
 import {
     VersionedTransaction,
     PACKET_DATA_SIZE,
@@ -27,33 +30,6 @@ const PLACE_BET_ACCOUNTS = [
     "Betting Vault",
     "Truth Network Question",
     "Truth Network Vault",
-    "System Program"
-];
-
-//const TRUTH_DEVNET_PROGRAM_ID = "jQkyaTq7X9YphoWizETjJf1c1mAZzQPV5iR7afHk5s1";
-const COMMIT_VOTE_DISCRIMINATOR = [134, 97, 90, 126, 91, 66, 16, 26];
-const COMMIT_VOTE_ACCOUNTS = [
-    "Question",
-    "Voter Record",
-    "User Record",
-    "Voter",
-    "System Program"
-];
-const JOIN_NETWORK_DISCRIMINATOR = [246, 184, 107, 68, 39, 172, 8, 30];
-const JOIN_NETWORK_ACCOUNTS = [
-    "Global State",
-    "User Record",
-    "Membership Record",
-    "Invite",
-    "User",
-    "System Program"
-];
-const CREATE_QUESTION_DISCRIMINATOR = [222, 74, 49, 30, 160, 220, 179, 27];
-const CREATE_QUESTION_ACCOUNTS = [
-    "Question Counter",
-    "Question",
-    "Vault",
-    "Asker",
     "System Program"
 ];
 
@@ -628,110 +604,82 @@ async function decodeInstructions(message) {
             details.programId === TRUTH_DEVNET_PROGRAM_ID ||
             details.programId === TRUTH_MAINNET_PROGRAM_ID
         ) {
-            details.program = details.programId === TRUTH_DEVNET_PROGRAM_ID
+            const isDevnet = details.programId === TRUTH_DEVNET_PROGRAM_ID;
+            const idl = isDevnet ? truthDevnetIdl : truthMainnetIdl;
+
+            details.program = isDevnet
                 ? "Truth Network (Devnet)"
                 : "Truth Network (Mainnet)";
 
-            const isCreateQuestion = CREATE_QUESTION_DISCRIMINATOR.every(
-                (byte, index) => data[index] === byte
-            );
+            if (idl.address !== details.programId) {
+                throw new Error("IDL program ID mismatch.");
+            }
 
-            if (isCreateQuestion) {
-                if (data.length < 36) {
-                    throw new Error("Invalid Create Question instruction data.");
+            const decoded = decodeIdlInstruction(idl, data);
+
+            if (decoded) {
+                if (accounts.length !== decoded.accounts.length) {
+                    throw new Error("Invalid instruction account count.");
                 }
 
-                if (accounts.length !== 5) {
-                    throw new Error("Invalid Create Question account count.");
-                }
+                details.instruction = decoded.name
+                    .split("_")
+                    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                    .join(" ");
 
-                const view = new DataView(
-                    data.buffer,
-                    data.byteOffset,
-                    data.byteLength
+                details.args = decoded.args;
+
+                accounts.forEach((account, index) => {
+                    const definition = decoded.accounts[index];
+
+                    account.name = definition.name
+                        .split("_")
+                        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                        .join(" ");
+
+                    if (definition.optional && account.address === details.programId) {
+                        account.name += " (Not Provided)";
+                    }
+                });
+
+                const args = Object.fromEntries(
+                    decoded.args.map(arg => [arg.name, arg.value])
                 );
 
-                const textLength = view.getUint32(8, true);
+                if (decoded.name === "create_question") {
+                    const reward = args.reward;
 
-                if (data.length !== 36 + textLength) {
-                    throw new Error("Invalid question text length.");
+                    details.questionText = args.question_text;
+                    details.rewardLamports = reward.toString();
+                    details.reward = `${reward / 1000000000n}.${(reward % 1000000000n)
+                        .toString().padStart(9, "0")}`;
+
+                    details.commitEndTime = args.commit_end_time.toString();
+                    details.revealEndTime = args.reveal_end_time.toString();
                 }
 
-                const offset = 12 + textLength;
-                const reward = view.getBigUint64(offset, true);
-                const commitEndTime = view.getBigInt64(offset + 8, true);
-                const revealEndTime = view.getBigInt64(offset + 16, true);
-
-                details.instruction = "Create Question";
-
-                details.questionText = new TextDecoder("utf-8", {
-                    fatal: true
-                }).decode(data.slice(12, offset));
-
-                details.rewardLamports = reward.toString();
-                details.reward = `${reward / 1000000000n}.${(reward % 1000000000n)
-                    .toString().padStart(9, "0")}`;
-
-                details.commitEndTime = commitEndTime.toString();
-                details.revealEndTime = revealEndTime.toString();
-
-                accounts.forEach((account, index) => {
-                    account.name = CREATE_QUESTION_ACCOUNTS[index];
-                });
-                details.verification = await verifyCreateQuestion(details, message);
-            }
-
-            const isJoinNetwork = JOIN_NETWORK_DISCRIMINATOR.every(
-                (byte, index) => data[index] === byte
-            );
-
-            if (isJoinNetwork) {
-                if (data.length !== 8) {
-                    throw new Error("Invalid Join Network instruction data.");
+                if (decoded.name === "commit_vote") {
+                    details.commitment = args.commitment
+                        .map(byte => byte.toString(16).padStart(2, "0"))
+                        .join("");
                 }
 
-                if (accounts.length !== 6) {
-                    throw new Error("Invalid Join Network account count.");
+                details.verification = {
+                    passed: false,
+                    errors: ["Security verification is not supported for this instruction."]
+                };
+
+                if (!isDevnet) {
+                    details.verification.errors = [
+                        "Mainnet signing is not supported yet."
+                    ];
+                } else if (decoded.name === "create_question") {
+                    details.verification = await verifyCreateQuestion(details, message);
+                } else if (decoded.name === "join_network") {
+                    details.verification = await verifyJoinNetwork(details, message);
+                } else if (decoded.name === "commit_vote") {
+                    details.verification = await verifyCommitVote(details, message);
                 }
-
-                details.instruction = "Join Network";
-
-                accounts.forEach((account, index) => {
-                    account.name = JOIN_NETWORK_ACCOUNTS[index];
-                });
-
-                if (accounts[3].address === details.programId) {
-                    accounts[3].name = "Invite (Not Provided)";
-                }
-
-                details.verification = await verifyJoinNetwork(details, message);
-            }
-
-            const isCommitVote = COMMIT_VOTE_DISCRIMINATOR.every(
-                (byte, index) => data[index] === byte
-            );
-
-            if (isCommitVote) {
-                if (data.length !== 40) {
-                    throw new Error("Invalid Commit Vote instruction data.");
-                }
-
-                if (accounts.length !== 5) {
-                    throw new Error("Invalid Commit Vote account count.");
-                }
-
-                details.instruction = "Commit Vote";
-
-                details.commitment = Array.from(
-                    data.slice(8),
-                    byte => byte.toString(16).padStart(2, "0")
-                ).join("");
-
-                accounts.forEach((account, index) => {
-                    account.name = COMMIT_VOTE_ACCOUNTS[index];
-                });
-
-                details.verification = await verifyCommitVote(details, message);
             }
         }
 
@@ -1074,6 +1022,24 @@ function displayInstructions(instructions) {
             );
         }
 
+        if (
+            ix.args &&
+            !["Create Question", "Commit Vote"].includes(ix.instruction)
+        ) {
+            ix.args.forEach(arg => {
+                const label = arg.name
+                    .split("_")
+                    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                    .join(" ");
+
+                const value = Array.isArray(arg.value)
+                    ? arg.value.join(", ")
+                    : String(arg.value);
+
+                addDetail(label, value);
+            });
+        }
+
         ix.accounts.forEach((account, index) => {
             const permissions = [
                 account.signer ? "Signer" : "Non-signer",
@@ -1214,7 +1180,7 @@ async function broadcastTransaction(value) {
 
     const details = await decodeTransaction(value);
 
-    if (!details.verification.passed || !details.hasSignature) {
+    if (!details.verification.passed || !details.hasSignature || !details.signatureValid) {
         throw new Error("Invalid signed transaction.");
     }
 
@@ -1296,6 +1262,15 @@ verifyInput.addEventListener("input", () => {
 verifyBtn.addEventListener("click", async () => {
     const value = verifyInput.value;
 
+    verifiedTransaction = null;
+    signInput.value = "";
+    keypairFile.value = "";
+    privateKeyInput.value = "";
+    keypairFile.disabled = true;
+    privateKeyInput.disabled = true;
+
+    updateSignButton();
+    resetSigningResult();
     resetTransactionDetails();
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
