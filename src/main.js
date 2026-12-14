@@ -18,8 +18,42 @@ const DEVNET_RPC_URL = "https://api.devnet.solana.com";
 const DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 
 const TRUTH_DEVNET_PROGRAM_ID =  "jQkyaTq7X9YphoWizETjJf1c1mAZzQPV5iR7afHk5s1";
-
 const TRUTH_MAINNET_PROGRAM_ID = "A1TH3GZoz6QV4wPECMH2r3tnV3wEWvEtwZwGnfP3U6RX";
+//const MAINNET_RPC_URL = "https://api.mainnet-beta.solana.com";
+const MAINNET_RPC_URL = "https://solana-rpc.publicnode.com";
+const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+
+const NETWORKS = {
+    devnet: {
+        name: "Devnet",
+        rpcUrl: DEVNET_RPC_URL,
+        genesisHash: DEVNET_GENESIS_HASH,
+        truthProgramId: TRUTH_DEVNET_PROGRAM_ID
+    },
+    mainnet: {
+        name: "Mainnet",
+        rpcUrl: MAINNET_RPC_URL,
+        genesisHash: MAINNET_GENESIS_HASH,
+        truthProgramId: TRUTH_MAINNET_PROGRAM_ID
+    }
+};
+
+let selectedNetwork = "devnet";
+
+function getNetwork() {
+    return NETWORKS[selectedNetwork];
+}
+
+async function getVerifiedConnection() {
+    const network = getNetwork();
+    const connection = new Connection(network.rpcUrl, "confirmed");
+
+    if (await connection.getGenesisHash() !== network.genesisHash) {
+        throw new Error(`RPC network mismatch. Expected ${network.name}.`);
+    }
+
+    return connection;
+}
 
 const SOLBETX_DEVNET_PROGRAM_ID = "B8XxuJynFpSVkuYumB6mXFxHEkDvdddavCudCHH7NJWM";
 const PLACE_BET_DISCRIMINATOR = [222, 62, 67, 220, 63, 166, 126, 33];
@@ -35,6 +69,8 @@ const PLACE_BET_ACCOUNTS = [
 
 const tabs = document.querySelectorAll(".tab");
 const sections = document.querySelectorAll(".tab-content");
+const networkSelect = document.getElementById("network");
+networkSelect.value = selectedNetwork;
 
 // Verify tab
 const verifyInput = document.getElementById("verify-transaction");
@@ -226,7 +262,7 @@ async function verifyCommitVote(ix, message) {
         errors.push("Invalid System Program address.");
     }
 
-    const programId = new PublicKey(TRUTH_DEVNET_PROGRAM_ID);
+    const programId = new PublicKey(ix.programId);
     const questionKey = new PublicKey(question.address);
     const voterKey = new PublicKey(voter.address);
     const encoder = new TextEncoder();
@@ -301,8 +337,8 @@ async function verifyCreateQuestion(ix, message) {
         errors.push("Invalid System Program address.");
     }
 
-    if (ix.programId !== TRUTH_DEVNET_PROGRAM_ID) {
-        errors.push("Unsupported network.");
+    if (ix.programId !== getNetwork().truthProgramId) {
+        errors.push("Program does not match the selected network.");
     }
 
     if (ix.questionText.trim().length < 10) {
@@ -358,11 +394,7 @@ async function verifyCreateQuestion(ix, message) {
         return { passed: false, errors };
     }
 
-    const connection = new Connection(DEVNET_RPC_URL, "confirmed");
-
-    if (await connection.getGenesisHash() !== DEVNET_GENESIS_HASH) {
-        throw new Error("RPC network mismatch.");
-    }
+    const connection = await getVerifiedConnection();
 
     const counterAccount = await connection.getAccountInfo(
         expectedCounter
@@ -669,9 +701,9 @@ async function decodeInstructions(message) {
                     errors: ["Security verification is not supported for this instruction."]
                 };
 
-                if (!isDevnet) {
+               if (details.programId !== getNetwork().truthProgramId) {
                     details.verification.errors = [
-                        "Mainnet signing is not supported yet."
+                        "Program does not match the selected network."
                     ];
                 } else if (decoded.name === "create_question") {
                     details.verification = await verifyCreateQuestion(details, message);
@@ -747,8 +779,8 @@ function verifyTransaction(message, instructions) {
         errors.push("Duplicate instruction accounts.");
     }
 
-    if (ix.programId !== TRUTH_DEVNET_PROGRAM_ID) {
-        errors.push("Unexpected program ID.");
+    if (ix.programId !== getNetwork().truthProgramId) {
+        errors.push("Unexpected program ID for the selected network.");
     }
 
     if (!["Commit Vote", "Join Network", "Create Question"].includes(ix.instruction)) {
@@ -879,13 +911,7 @@ async function verifyTransactionOnChain(value) {
         decodeBase64(value)
     );
 
-    const connection = new Connection(DEVNET_RPC_URL, "confirmed");
-
-    const genesisHash = await connection.getGenesisHash();
-
-    if (genesisHash !== DEVNET_GENESIS_HASH) {
-        throw new Error("RPC network mismatch. Expected Devnet.");
-    }
+    const connection = await getVerifiedConnection();
 
     const blockhash = await connection.isBlockhashValid(
         transaction.message.recentBlockhash,
@@ -926,7 +952,7 @@ async function verifyTransactionOnChain(value) {
     }
 
     return {
-        network: "Devnet",
+        network: getNetwork().name,
         fee: fee.value.toString(),
         unitsConsumed: simulation.value.unitsConsumed?.toString() ?? "Unknown"
     };
@@ -1184,11 +1210,7 @@ async function broadcastTransaction(value) {
         throw new Error("Invalid signed transaction.");
     }
 
-    const connection = new Connection(DEVNET_RPC_URL, "confirmed");
-
-    if (await connection.getGenesisHash() !== DEVNET_GENESIS_HASH) {
-        throw new Error("RPC network mismatch.");
-    }
+    const connection = await getVerifiedConnection();
 
     const validity = await connection.isBlockhashValid(
         details.blockhash,
@@ -1212,7 +1234,7 @@ async function broadcastTransaction(value) {
 }
 
 async function waitForConfirmation(signature) {
-    const connection = new Connection(DEVNET_RPC_URL, "confirmed");
+    const connection = await getVerifiedConnection();
 
     for (let attempt = 0; attempt < 30; attempt++) {
         const result = await connection.getSignatureStatuses(
@@ -1274,13 +1296,14 @@ verifyBtn.addEventListener("click", async () => {
     resetTransactionDetails();
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
+    networkSelect.disabled = true;
 
     try {
         const details = await decodeTransaction(value);
         const rpcStatus = document.getElementById("tx-rpc-verification");
 
         if (details.verification.passed) {
-            rpcStatus.textContent = "Checking Devnet...";
+            rpcStatus.textContent = `Checking ${getNetwork().name}...`;
 
             try {
                 const result = await verifyTransactionOnChain(value);
@@ -1308,6 +1331,7 @@ verifyBtn.addEventListener("click", async () => {
         alert(`Unable to decode transaction: ${error.message}`);
     } finally {
         verifyInput.disabled = false;
+        networkSelect.disabled = false;
         verifyBtn.disabled = !verifyInput.value.trim();
     }
 });
@@ -1353,12 +1377,19 @@ signBtn.addEventListener("click", async () => {
 
     if (!file && !privateKey) return;
 
+    if (selectedNetwork === "mainnet" && !window.confirm(
+      "You are about to sign a Mainnet transaction involving real SOL. Continue?"
+    )) {
+      return;
+    }
+
     signBtn.disabled = true;
     keypairFile.disabled = true;
     privateKeyInput.disabled = true;
     privateKeyInput.value = "";
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
+    networkSelect.disabled = true;
 
     resetSigningResult();
 
@@ -1383,6 +1414,7 @@ signBtn.addEventListener("click", async () => {
         keypairFile.disabled = !verifiedTransaction;
         privateKeyInput.disabled = !verifiedTransaction;
         verifyInput.disabled = false;
+        networkSelect.disabled = false;
         verifyBtn.disabled = !verifyInput.value.trim();
 
         updateSignButton();
@@ -1394,13 +1426,20 @@ copySignedBtn.addEventListener("click", async () => {
 });
 
 broadcastInput.readOnly = true;
-rpcInput.value = DEVNET_RPC_URL;
+rpcInput.value = getNetwork().rpcUrl;
 rpcInput.readOnly = true;
 
 broadcastBtn.addEventListener("click", async () => {
+    if (selectedNetwork === "mainnet" && !window.confirm(
+      "Broadcast this transaction to Solana Mainnet? This may spend real SOL and cannot be reversed once executed."
+    )) {
+      return;
+    }
+
     broadcastBtn.disabled = true;
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
+    networkSelect.disabled = true;
     signBtn.disabled = true;
     keypairFile.disabled = true;
     privateKeyInput.disabled = true;
@@ -1426,6 +1465,7 @@ broadcastBtn.addEventListener("click", async () => {
             : `Submission not confirmed: ${error.message}`;
     } finally {
         verifyInput.disabled = false;
+        networkSelect.disabled = false;
         verifyBtn.disabled = !verifyInput.value.trim();
         keypairFile.disabled = !verifiedTransaction;
         privateKeyInput.disabled = !verifiedTransaction;
@@ -1435,3 +1475,15 @@ broadcastBtn.addEventListener("click", async () => {
 });
 
 showTab("verify");
+networkSelect.addEventListener("change", () => {
+    if (!Object.hasOwn(NETWORKS, networkSelect.value)) {
+        networkSelect.value = selectedNetwork;
+        return;
+    }
+
+    selectedNetwork = networkSelect.value;
+    rpcInput.value = getNetwork().rpcUrl;
+
+    verifyInput.value = "";
+    verifyInput.dispatchEvent(new Event("input"));
+});
