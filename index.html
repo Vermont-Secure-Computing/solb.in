@@ -32,16 +32,22 @@
             </div>
         </div>
 
+        <div class="notice">
+            Transaction details and validation results are provided for informational
+            purposes only. You are responsible for reviewing and understanding
+            transactions before signing or broadcasting. Use at your own risk.
+        </div>
+
         <nav class="tabs" aria-label="Transaction tools">
-            <button class="tab active" data-tab="verify">Verify</button>
+            <button class="tab active" data-tab="verify">Review</button>
             <button class="tab" data-tab="sign">Sign</button>
             <button class="tab" data-tab="broadcast">Broadcast</button>
         </nav>
 
         <section id="verify" class="tab-content">
-            <h2>Verify Transaction</h2>
+            <h2>Review Transaction</h2>
             <p class="description">
-                Decode and inspect a serialized Solana transaction before signing.
+                Decode and inspect a serialized Solana transaction before signing or broadcasting.
             </p>
 
             <div class="form-group">
@@ -52,7 +58,7 @@
             </div>
 
             <button id="verify-btn" class="btn btn-primary" disabled>
-                Verify Transaction
+                Review Transaction
             </button>
 
             <div id="instruction-details"></div>
@@ -72,10 +78,8 @@
                     <dd id="tx-signature-status">—</dd>
                     <dt>Instructions</dt>
                     <dd id="tx-instructions">—</dd>
-                    <dt>Transaction Checks</dt>
+                    <dt>Structural Checks</dt>
                     <dd id="tx-verification">—</dd>
-                    <dt>RPC Checks</dt>
-                    <dd id="tx-rpc-verification">—</dd>
                 </dl>
             </div>
         </section>
@@ -83,19 +87,19 @@
         <section id="sign" class="tab-content" hidden>
             <h2>Sign Transaction</h2>
             <p class="description">
-                Sign a verified transaction using your local Solana keypair.
+                Sign a reviewed transaction using your local Solana keypair.
             </p>
 
             <div class="notice">
                 Never share your private key or upload it to an external website.
                 Private keys are processed locally and are not sent to the RPC server.
-                Network access is required for transaction verification.
+                Signing is performed locally. Network access is required for resolving address lookup tables and broadcasting transactions.
             </div>
 
             <div class="form-group">
-                <label for="sign-transaction">Unsigned Transaction (Base64)</label>
+                <label for="sign-transaction">Transaction to Sign (Base64)</label>
                 <textarea id="sign-transaction" rows="6"
-                    placeholder="Paste your unsigned transaction here..."
+                    placeholder="Reviewed transaction will appear here..."
                     spellcheck="false"></textarea>
             </div>
 
@@ -137,7 +141,8 @@
         <section id="broadcast" class="tab-content" hidden>
             <h2>Broadcast Transaction</h2>
             <p class="description">
-                Submit a signed transaction to the Solana blockchain.
+                Submit a serialized transaction to the Solana blockchain.
+                Transaction acceptance is determined by the network.
             </p>
 
             <div class="form-group">
@@ -148,9 +153,9 @@
             </div>
 
             <div class="form-group">
-                <label for="broadcast-transaction">Signed Transaction (Base64)</label>
+                <label for="broadcast-transaction">Transaction to Broadcast (Base64)</label>
                 <textarea id="broadcast-transaction" rows="6"
-                    placeholder="Paste your signed transaction here..."
+                    placeholder="Transaction to broadcast will appear here..."
                     spellcheck="false"></textarea>
             </div>
 
