@@ -1,9 +1,6 @@
 
 import "./style.css";
 import bs58 from "bs58";
-import { decodeIdlInstruction } from "./idlDecoder.js";
-import truthDevnetIdl from "./idls/truth-devnet.json";
-import truthMainnetIdl from "./idls/truth-mainnet.json";
 import {
     VersionedTransaction,
     PACKET_DATA_SIZE,
@@ -14,11 +11,59 @@ import {
     Keypair
 } from "@solana/web3.js";
 
+import { decodeIdlInstruction } from "./idlDecoder.js";
+import truthDevnetIdl from "./idls/truth-devnet.json";
+import truthMainnetIdl from "./idls/truth-mainnet.json";
+import solbetxDevnetIdl from "./idls/solbetx-devnet.json";
+import solbetxMainnetIdl from "./idls/solbetx-mainnet.json";
+
+
 const DEVNET_RPC_URL = "https://api.devnet.solana.com";
 const DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 
 const TRUTH_DEVNET_PROGRAM_ID =  "jQkyaTq7X9YphoWizETjJf1c1mAZzQPV5iR7afHk5s1";
 const TRUTH_MAINNET_PROGRAM_ID = "A1TH3GZoz6QV4wPECMH2r3tnV3wEWvEtwZwGnfP3U6RX";
+const SOLBETX_DEVNET_PROGRAM_ID = "B8XxuJynFpSVkuYumB6mXFxHEkDvdddavCudCHH7NJWM";
+const SOLBETX_MAINNET_PROGRAM_ID = "DAanVG7q38LfrTsxuGPn6gxWU7jKtEChXhiiJVNCZv4G";
+
+
+const idlRegistry = new Map([
+    [TRUTH_DEVNET_PROGRAM_ID, {
+        name: "Truth Network (Devnet)",
+        idl: truthDevnetIdl,
+        source: "builtin"
+    }],
+    [TRUTH_MAINNET_PROGRAM_ID, {
+        name: "Truth Network (Mainnet)",
+        idl: truthMainnetIdl,
+        source: "builtin"
+    }],
+    [SOLBETX_DEVNET_PROGRAM_ID, {
+        name: "SolBetX (Devnet)",
+        idl: solbetxDevnetIdl,
+        source: "builtin"
+    }],
+    [SOLBETX_MAINNET_PROGRAM_ID, {
+        name: "SolBetX (Mainnet)",
+        idl: solbetxMainnetIdl,
+        source: "builtin"
+    }]
+]);
+
+function getProgramIdl(programId) {
+    const entry = idlRegistry.get(programId);
+
+    if (!entry) {
+        return null;
+    }
+
+    if (entry.idl.address !== programId) {
+        throw new Error("IDL program ID mismatch.");
+    }
+
+    return entry;
+}
+
 //const MAINNET_RPC_URL = "https://api.mainnet-beta.solana.com";
 const MAINNET_RPC_URL = "https://solana-rpc.publicnode.com";
 const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -52,18 +97,6 @@ async function getVerifiedConnection() {
 
     return connection;
 }
-
-const SOLBETX_DEVNET_PROGRAM_ID = "B8XxuJynFpSVkuYumB6mXFxHEkDvdddavCudCHH7NJWM";
-const PLACE_BET_DISCRIMINATOR = [222, 62, 67, 220, 63, 166, 126, 33];
-const PLACE_BET_ACCOUNTS = [
-    "Betting Question",
-    "Bettor Account",
-    "User",
-    "Betting Vault",
-    "Truth Network Question",
-    "Truth Network Vault",
-    "System Program"
-];
 
 const tabs = document.querySelectorAll(".tab");
 const sections = document.querySelectorAll(".tab-content");
@@ -217,23 +250,13 @@ async function decodeInstructions(message, accountKeys) {
                 }
             }
 
-            // Truth.it
-            if (
-                details.programId === TRUTH_DEVNET_PROGRAM_ID ||
-                details.programId === TRUTH_MAINNET_PROGRAM_ID
-            ) {
-                const isDevnet = details.programId === TRUTH_DEVNET_PROGRAM_ID;
-                const idl = isDevnet ? truthDevnetIdl : truthMainnetIdl;
+            // IDL-based instruction decoding
+            const entry = getProgramIdl(details.programId);
 
-                details.program = isDevnet
-                    ? "Truth Network (Devnet)"
-                    : "Truth Network (Mainnet)";
+            if (entry) {
+                details.program = entry.name;
 
-                if (idl.address !== details.programId) {
-                    throw new Error("IDL program ID mismatch.");
-                }
-
-                const decoded = decodeIdlInstruction(idl, data);
+                const decoded = decodeIdlInstruction(entry.idl, data);
 
                 if (decoded) {
                     if (accounts.length !== decoded.accounts.length) {
@@ -260,70 +283,52 @@ async function decodeInstructions(message, accountKeys) {
                         }
                     });
 
-                    const args = Object.fromEntries(
-                        decoded.args.map(arg => [arg.name, arg.value])
-                    );
+                    if (
+                        details.programId === TRUTH_DEVNET_PROGRAM_ID ||
+                        details.programId === TRUTH_MAINNET_PROGRAM_ID
+                    ) {
+                        const args = Object.fromEntries(
+                            decoded.args.map(arg => [arg.name, arg.value])
+                        );
 
-                    if (decoded.name === "create_question") {
-                        const reward = args.reward;
+                        if (decoded.name === "create_question") {
+                            const reward = args.reward;
 
-                        details.questionText = args.question_text;
-                        details.rewardLamports = reward.toString();
-                        details.reward = `${reward / 1000000000n}.${(reward % 1000000000n)
-                            .toString().padStart(9, "0")}`;
+                            details.questionText = args.question_text;
+                            details.rewardLamports = reward.toString();
+                            details.reward = `${reward / 1000000000n}.${(reward % 1000000000n)
+                                .toString().padStart(9, "0")}`;
 
-                        details.commitEndTime = args.commit_end_time.toString();
-                        details.revealEndTime = args.reveal_end_time.toString();
+                            details.commitEndTime = args.commit_end_time.toString();
+                            details.revealEndTime = args.reveal_end_time.toString();
+                        }
+
+                        if (decoded.name === "commit_vote") {
+                            details.commitment = args.commitment
+                                .map(byte => byte.toString(16).padStart(2, "0"))
+                                .join("");
+                        }
                     }
 
-                    if (decoded.name === "commit_vote") {
-                        details.commitment = args.commitment
-                            .map(byte => byte.toString(16).padStart(2, "0"))
-                            .join("");
+                    if (
+                        details.programId === SOLBETX_DEVNET_PROGRAM_ID ||
+                        details.programId === SOLBETX_MAINNET_PROGRAM_ID
+                    ) {
+                        if (decoded.name === "place_bet") {
+                            const args = Object.fromEntries(
+                                decoded.args.map(arg => [arg.name, arg.value])
+                            );
+
+                            const lamports = args.amount;
+                            const whole = lamports / 1000000000n;
+                            const fraction = lamports % 1000000000n;
+
+                            details.betOption = args.is_option_1 ? "Option 1" : "Option 2";
+                            details.lamports = lamports.toString();
+                            details.amount = `${whole}.${fraction.toString().padStart(9, "0")}`;
+                        }
                     }
                 }
-            }
-
-            // SolBetX -- Place Bet
-            if (details.programId === SOLBETX_DEVNET_PROGRAM_ID) {
-              details.program = "SolBetX (Devnet)";
-
-              const isPlaceBet = PLACE_BET_DISCRIMINATOR.every(
-                (byte, index) => data[index] === byte
-              );
-
-              if (isPlaceBet) {
-                  if (data.length !== 17) {
-                      throw new Error("Invalid Place Bet instruction data.");
-                  }
-
-                  if (accounts.length !== 7) {
-                      throw new Error("Invalid Place Bet account count.");
-                  }
-
-                    if (data[16] !== 0 && data[16] !== 1) {
-                      throw new Error("Invalid betting option");
-                  }
-
-                  const view = new DataView(
-                      data.buffer,
-                      data.byteOffset,
-                      data.byteLength
-                  );
-
-                  const lamports = view.getBigUint64(8, true);
-                  const whole = lamports / 1000000000n;
-                  const fraction = lamports % 1000000000n;
-
-                  details.instruction = "Place Bet";
-                  details.betOption = data[16] === 1 ? "Option 1" : "Option 2";
-                  details.lamports = lamports.toString();
-                  details.amount = `${whole}.${fraction.toString().padStart(9, "0")}`;
-
-                  details.accounts.forEach((account, index) => {
-                      account.name = PLACE_BET_ACCOUNTS[index];
-                  });
-              }
             }
 
             return details;
@@ -677,10 +682,6 @@ function displayTransactionDetails(details) {
 }
 
 async function signVerifiedTransaction(value, file, privateKey) {
-    if (!verifiedTransaction || value.trim() !== verifiedTransaction) {
-        throw new Error("Please review the transaction first.");
-    }
-
     const details = await decodeTransaction(value);
 
     if (file && privateKey?.trim()) {
@@ -845,6 +846,7 @@ verifyBtn.addEventListener("click", async () => {
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
+    signInput.disabled = true;
 
     try {
         const details = await decodeTransaction(value);
@@ -864,10 +866,28 @@ verifyBtn.addEventListener("click", async () => {
         verifyInput.disabled = false;
         networkSelect.disabled = false;
         verifyBtn.disabled = !verifyInput.value.trim();
+        signInput.disabled = false;
     }
 });
 
-signInput.readOnly = true;
+signInput.addEventListener("input", () => {
+    verifiedTransaction = null;
+
+    verifyInput.value = "";
+    verifyBtn.disabled = true;
+    resetTransactionDetails();
+
+    keypairFile.value = "";
+    privateKeyInput.value = "";
+
+    const hasTransaction = Boolean(signInput.value.trim());
+
+    keypairFile.disabled = !hasTransaction;
+    privateKeyInput.disabled = !hasTransaction;
+
+    resetSigningResult();
+    updateSignButton();
+});
 
 function resetSigningResult() {
     signedOutput.value = "";
@@ -881,7 +901,7 @@ function resetSigningResult() {
 }
 
 function updateSignButton() {
-    signBtn.disabled = !verifiedTransaction ||
+    signBtn.disabled = !signInput.value.trim() ||
         (!keypairFile.files.length && !privateKeyInput.value.trim());
 }
 
@@ -907,7 +927,7 @@ signBtn.addEventListener("click", async () => {
     const file = keypairFile.files[0];
     const privateKey = privateKeyInput.value.trim();
 
-    if (!file && !privateKey) return;
+    if (!signInput.value.trim() || (!file && !privateKey)) return;
 
     if (selectedNetwork === "mainnet" && !window.confirm(
       "You are about to sign a Mainnet transaction involving real SOL. Continue?"
@@ -916,6 +936,7 @@ signBtn.addEventListener("click", async () => {
     }
 
     signBtn.disabled = true;
+    signInput.disabled = true;
     keypairFile.disabled = true;
     privateKeyInput.disabled = true;
     privateKeyInput.value = "";
@@ -950,8 +971,9 @@ signBtn.addEventListener("click", async () => {
     } finally {
         keypairFile.value = "";
         privateKeyInput.value = "";
-        keypairFile.disabled = !verifiedTransaction;
-        privateKeyInput.disabled = !verifiedTransaction;
+        signInput.disabled = false;
+        keypairFile.disabled = !signInput.value.trim();
+        privateKeyInput.disabled = !signInput.value.trim();
         verifyInput.disabled = false;
         networkSelect.disabled = false;
         verifyBtn.disabled = !verifyInput.value.trim();
@@ -982,7 +1004,7 @@ broadcastBtn.addEventListener("click", async () => {
     signBtn.disabled = true;
     keypairFile.disabled = true;
     privateKeyInput.disabled = true;
-
+    signInput.disabled = true;
     broadcastStatus.textContent = "Broadcasting...";
 
     let signature = null;
@@ -1006,8 +1028,9 @@ broadcastBtn.addEventListener("click", async () => {
         verifyInput.disabled = false;
         networkSelect.disabled = false;
         verifyBtn.disabled = !verifyInput.value.trim();
-        keypairFile.disabled = !verifiedTransaction;
-        privateKeyInput.disabled = !verifiedTransaction;
+        signInput.disabled = false;
+        keypairFile.disabled = !signInput.value.trim();
+        privateKeyInput.disabled = !signInput.value.trim();
         broadcastBtn.disabled = !broadcastInput.value.trim();
         updateSignButton();
     }

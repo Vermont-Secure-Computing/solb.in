@@ -87,7 +87,8 @@
         <section id="sign" class="tab-content" hidden>
             <h2>Sign Transaction</h2>
             <p class="description">
-                Sign a reviewed transaction using your local Solana keypair.
+                Sign a serialized Solana transaction using your local Solana keypair.
+                Reviewing the transaction before signing is recommended but optional.
             </p>
 
             <div class="notice">
@@ -99,7 +100,7 @@
             <div class="form-group">
                 <label for="sign-transaction">Transaction to Sign (Base64)</label>
                 <textarea id="sign-transaction" rows="6"
-                    placeholder="Reviewed transaction will appear here..."
+                    placeholder="Paste a Base64 transaction or review one first..."
                     spellcheck="false"></textarea>
             </div>
 
