@@ -16,4 +16,12 @@ Please allow maintainers a reasonable opportunity to investigate and address the
 
 ## Safe Usage
 
-Use a trusted local build, start with Devnet, and independently inspect transactions before signing. RPC verification and simulation are not guarantees of safety. Avoid testing against other users' funds or accounts.
+## Safe Usage
+
+Use a trusted local build, start with Devnet, and independently inspect transactions before signing or broadcasting.
+
+Transaction details, structural checks and signature verification results are provided for informational purposes only. Successful review or RPC preflight does not guarantee transaction safety or successful execution.
+
+Users are responsible for understanding the transactions they sign and broadcast. Avoid testing against other users' funds or accounts.
+
+Use at your own risk.
