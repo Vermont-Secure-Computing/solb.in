@@ -18,6 +18,10 @@ import solbetxDevnetIdl from "./idls/solbetx-devnet.json";
 import solbetxMainnetIdl from "./idls/solbetx-mainnet.json";
 import predictsolDevnetIdl from "./idls/predictsol-devnet.json";
 import predictsolMainnetIdl from "./idls/predictsol-mainnet.json";
+import solzaarDevnetIdl from "./idls/solzaar-devnet.json";
+import solzaarMainnetIdl from "./idls/solzaar-mainnet.json";
+import solzaarEscrowDevnetIdl from "./idls/solzaar-escrow-devnet.json";
+import solzaarEscrowMainnetIdl from "./idls/solzaar-escrow-mainnet.json";
 
 
 const DEVNET_RPC_URL = "https://api.devnet.solana.com";
@@ -29,6 +33,11 @@ const SOLBETX_DEVNET_PROGRAM_ID = "B8XxuJynFpSVkuYumB6mXFxHEkDvdddavCudCHH7NJWM"
 const SOLBETX_MAINNET_PROGRAM_ID = "DAanVG7q38LfrTsxuGPn6gxWU7jKtEChXhiiJVNCZv4G";
 const PREDICTSOL_DEVNET_PROGRAM_ID = "4cRRBKBMEeNDJXvsHTkEVoEBgnSw4jFTfMXCQwL6n1qt";
 const PREDICTSOL_MAINNET_PROGRAM_ID = "BRjCjFUFQmd3tVCSvWH8NqkJyULbgRKzTTbFzdZzsotV";
+const SOLZAAR_DEVNET_PROGRAM_ID = "Hz4PTohCwEEWfNVLVqWq2V1e7BEcuDEfb2kLUxniWmjo";
+const SOLZAAR_MAINNET_PROGRAM_ID = "BbMWGQMAp4otzQLps5dkwHrCzaykdTCdBMqwomhBBwZV";
+const SOLZAAR_ESCROW_DEVNET_PROGRAM_ID = "3vLE5A56nctd7wVhBcgCtrDktLGVJXznDicmzycHkGRE";
+const SOLZAAR_ESCROW_MAINNET_PROGRAM_ID = "J6oeUYbGXSdKyH4d1YhtHoCuEA79d9FQurmsim82KN5A";
+
 
 
 const idlRegistry = new Map([
@@ -60,6 +69,26 @@ const idlRegistry = new Map([
     [PREDICTSOL_MAINNET_PROGRAM_ID, {
         name: "PredictSol (Mainnet)",
         idl: predictsolMainnetIdl,
+        source: "builtin"
+    }],
+    [SOLZAAR_DEVNET_PROGRAM_ID, {
+        name: "SolZaar (Devnet)",
+        idl: solzaarDevnetIdl,
+        source: "builtin"
+    }],
+    [SOLZAAR_MAINNET_PROGRAM_ID, {
+        name: "SolZaar (Mainnet)",
+        idl: solzaarMainnetIdl,
+        source: "builtin"
+    }],
+    [SOLZAAR_ESCROW_DEVNET_PROGRAM_ID, {
+        name: "SolZaar Escrow (Devnet)",
+        idl: solzaarEscrowDevnetIdl,
+        source: "builtin"
+    }],
+    [SOLZAAR_ESCROW_MAINNET_PROGRAM_ID, {
+        name: "SolZaar Escrow (Mainnet)",
+        idl: solzaarEscrowMainnetIdl,
         source: "builtin"
     }]
 ]);
@@ -632,7 +661,7 @@ function displayInstructions(instructions) {
                     .map(word => word.charAt(0).toUpperCase() + word.slice(1))
                     .join(" ");
 
-                const value = Array.isArray(arg.value)
+                let value = Array.isArray(arg.value)
                     ? arg.value.join(", ")
                     : String(arg.value);
 
@@ -646,6 +675,35 @@ function displayInstructions(instructions) {
                     const fraction = arg.value % 1000000000n;
 
                     addDetail("Amount", `${whole}.${fraction.toString().padStart(9, "0")} SOL`);
+                }
+
+                const isSolZaarAmount =
+                    (ix.programId === SOLZAAR_DEVNET_PROGRAM_ID ||
+                    ix.programId === SOLZAAR_MAINNET_PROGRAM_ID) &&
+                    (
+                        (["Create Product", "Update Product"].includes(ix.instruction) &&
+                            arg.name === "price") ||
+                        (ix.instruction === "Create Purchase Offer" &&
+                            arg.name === "unit_price")
+                    );
+
+                const isEscrowAmount =
+                    (ix.programId === SOLZAAR_ESCROW_DEVNET_PROGRAM_ID ||
+                    ix.programId === SOLZAAR_ESCROW_MAINNET_PROGRAM_ID) &&
+                    (
+                        (ix.instruction === "Create Escrow" &&
+                            ["reference_amount", "required_deposit_a", "required_deposit_b"].includes(arg.name)) ||
+                        (ix.instruction === "Deposit" &&
+                            arg.name === "amount") ||
+                        (ix.instruction === "Suggest Finalization" &&
+                            ["payout_a", "payout_b", "proposed_donation"].includes(arg.name))
+                    );
+
+                if ((isSolZaarAmount || isEscrowAmount) && typeof arg.value === "bigint") {
+                    const whole = arg.value / 1000000000n;
+                    const fraction = arg.value % 1000000000n;
+
+                    value = `${whole}.${fraction.toString().padStart(9, "0")} SOL (${arg.value} lamports)`;
                 }
 
                 addDetail(label, value);

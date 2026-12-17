@@ -55,6 +55,12 @@ export function decodeIdlInstruction(idl, instructionData) {
             return view.getUint32(position, true);
         }
 
+        if (type === "u16") {
+            const position = offset;
+            readBytes(2);
+            return view.getUint16(position, true);
+        }
+
         if (type === "u64" || type === "i64") {
             const position = offset;
             readBytes(8);
@@ -88,6 +94,16 @@ export function decodeIdlInstruction(idl, instructionData) {
             }
 
             return readType(type.option);
+        }
+
+        if (type?.vec) {
+            const length = readType("u32");
+
+            if (length > data.length - offset) {
+                throw new Error("Invalid vector length.");
+            }
+
+            return Array.from({ length }, () => readType(type.vec));
         }
 
         if (type?.array) {
