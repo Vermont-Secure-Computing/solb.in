@@ -16,6 +16,8 @@ import truthDevnetIdl from "./idls/truth-devnet.json";
 import truthMainnetIdl from "./idls/truth-mainnet.json";
 import solbetxDevnetIdl from "./idls/solbetx-devnet.json";
 import solbetxMainnetIdl from "./idls/solbetx-mainnet.json";
+import predictsolDevnetIdl from "./idls/predictsol-devnet.json";
+import predictsolMainnetIdl from "./idls/predictsol-mainnet.json";
 
 
 const DEVNET_RPC_URL = "https://api.devnet.solana.com";
@@ -25,6 +27,8 @@ const TRUTH_DEVNET_PROGRAM_ID =  "jQkyaTq7X9YphoWizETjJf1c1mAZzQPV5iR7afHk5s1";
 const TRUTH_MAINNET_PROGRAM_ID = "A1TH3GZoz6QV4wPECMH2r3tnV3wEWvEtwZwGnfP3U6RX";
 const SOLBETX_DEVNET_PROGRAM_ID = "B8XxuJynFpSVkuYumB6mXFxHEkDvdddavCudCHH7NJWM";
 const SOLBETX_MAINNET_PROGRAM_ID = "DAanVG7q38LfrTsxuGPn6gxWU7jKtEChXhiiJVNCZv4G";
+const PREDICTSOL_DEVNET_PROGRAM_ID = "4cRRBKBMEeNDJXvsHTkEVoEBgnSw4jFTfMXCQwL6n1qt";
+const PREDICTSOL_MAINNET_PROGRAM_ID = "BRjCjFUFQmd3tVCSvWH8NqkJyULbgRKzTTbFzdZzsotV";
 
 
 const idlRegistry = new Map([
@@ -46,6 +50,16 @@ const idlRegistry = new Map([
     [SOLBETX_MAINNET_PROGRAM_ID, {
         name: "SolBetX (Mainnet)",
         idl: solbetxMainnetIdl,
+        source: "builtin"
+    }],
+    [PREDICTSOL_DEVNET_PROGRAM_ID, {
+        name: "PredictSol (Devnet)",
+        idl: predictsolDevnetIdl,
+        source: "builtin"
+    }],
+    [PREDICTSOL_MAINNET_PROGRAM_ID, {
+        name: "PredictSol (Mainnet)",
+        idl: predictsolMainnetIdl,
         source: "builtin"
     }]
 ]);
@@ -621,6 +635,18 @@ function displayInstructions(instructions) {
                 const value = Array.isArray(arg.value)
                     ? arg.value.join(", ")
                     : String(arg.value);
+
+                if (
+                    (ix.programId === PREDICTSOL_DEVNET_PROGRAM_ID ||
+                    ix.programId === PREDICTSOL_MAINNET_PROGRAM_ID) &&
+                    ix.instruction === "Buy Positions With Fee" &&
+                    arg.name === "lamports"
+                ) {
+                    const whole = arg.value / 1000000000n;
+                    const fraction = arg.value % 1000000000n;
+
+                    addDetail("Amount", `${whole}.${fraction.toString().padStart(9, "0")} SOL`);
+                }
 
                 addDetail(label, value);
             });

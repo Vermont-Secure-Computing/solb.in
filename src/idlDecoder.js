@@ -76,6 +76,20 @@ export function decodeIdlInstruction(idl, instructionData) {
             return new PublicKey(readBytes(32)).toBase58();
         }
 
+        if (type?.option) {
+            const tag = readType("u8");
+
+            if (tag === 0) {
+                return null;
+            }
+
+            if (tag !== 1) {
+                throw new Error("Invalid option value.");
+            }
+
+            return readType(type.option);
+        }
+
         if (type?.array) {
             const [itemType, length] = type.array;
 
