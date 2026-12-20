@@ -11,7 +11,7 @@ import {
     Keypair
 } from "@solana/web3.js";
 
-import { decodeIdlInstruction } from "./idlDecoder.js";
+import { decodeIdlInstruction, validateCustomIdl } from "./idlDecoder.js";
 import truthDevnetIdl from "./idls/truth-devnet.json";
 import truthMainnetIdl from "./idls/truth-mainnet.json";
 import solbetxDevnetIdl from "./idls/solbetx-devnet.json";
@@ -38,7 +38,15 @@ const SOLZAAR_MAINNET_PROGRAM_ID = "BbMWGQMAp4otzQLps5dkwHrCzaykdTCdBMqwomhBBwZV
 const SOLZAAR_ESCROW_DEVNET_PROGRAM_ID = "3vLE5A56nctd7wVhBcgCtrDktLGVJXznDicmzycHkGRE";
 const SOLZAAR_ESCROW_MAINNET_PROGRAM_ID = "J6oeUYbGXSdKyH4d1YhtHoCuEA79d9FQurmsim82KN5A";
 
+const MAX_CUSTOM_IDLS = 5;
+const MAX_CUSTOM_IDL_SIZE = 512 * 1024;
+const CUSTOM_IDLS_STORAGE_KEY = "solbin:customIdls";
+let importingCustomIdls = false;
 
+const RESERVED_PROGRAM_IDS = new Set([
+    SystemProgram.programId.toBase58(),
+    ComputeBudgetProgram.programId.toBase58()
+]);
 
 const idlRegistry = new Map([
     [TRUTH_DEVNET_PROGRAM_ID, {
@@ -92,6 +100,277 @@ const idlRegistry = new Map([
         source: "builtin"
     }]
 ]);
+
+function registerCustomIdl(idl, replace = false) {
+    validateCustomIdl(idl);
+
+    const programId = idl.address;
+    const existing = idlRegistry.get(programId);
+
+    if (
+        RESERVED_PROGRAM_IDS.has(programId) ||
+        existing?.source === "builtin"
+    ) {
+        throw new Error("Cannot override a built-in program.");
+    }
+
+    if (existing && !replace) {
+        throw new Error("A custom IDL already exists for this program.");
+    }
+
+    const size = new TextEncoder().encode(JSON.stringify(idl)).length;
+
+    if (size > MAX_CUSTOM_IDL_SIZE) {
+        throw new Error("IDL exceeds the maximum size of 512 KiB.");
+    }
+
+    const customCount = Array.from(idlRegistry.values())
+        .filter(entry => entry.source === "custom").length;
+
+    if (!existing && customCount >= MAX_CUSTOM_IDLS) {
+        throw new Error(`Maximum of ${MAX_CUSTOM_IDLS} custom IDLs allowed.`);
+    }
+
+    idlRegistry.set(programId, {
+        name: idl.metadata.name,
+        idl,
+        source: "custom"
+    });
+}
+
+function saveCustomIdls() {
+    const customIdls = Array.from(idlRegistry.values())
+        .filter(entry => entry.source === "custom")
+        .map(entry => entry.idl);
+
+    try {
+        if (customIdls.length) {
+            localStorage.setItem(
+                CUSTOM_IDLS_STORAGE_KEY,
+                JSON.stringify(customIdls)
+            );
+        } else {
+            localStorage.removeItem(CUSTOM_IDLS_STORAGE_KEY);
+        }
+
+        return true;
+    } catch (error) {
+        console.warn("Unable to save custom IDLs:", error.message);
+        return false;
+    }
+}
+
+function loadCustomIdls() {
+    const errors = [];
+
+    try {
+        const stored = localStorage.getItem(CUSTOM_IDLS_STORAGE_KEY);
+
+        if (!stored) {
+            return errors;
+        }
+
+        const maxSize = MAX_CUSTOM_IDLS * MAX_CUSTOM_IDL_SIZE + 1024;
+
+        if (new TextEncoder().encode(stored).length > maxSize) {
+            throw new Error("Stored custom IDLs exceed the maximum size.");
+        }
+
+        const customIdls = JSON.parse(stored);
+
+        if (!Array.isArray(customIdls)) {
+            throw new Error("Invalid stored custom IDLs.");
+        }
+
+        if (customIdls.length > MAX_CUSTOM_IDLS) {
+            throw new Error("Too many stored custom IDLs.");
+        }
+
+        for (const idl of customIdls) {
+            try {
+                registerCustomIdl(idl);
+            } catch (error) {
+                errors.push(error.message);
+            }
+        }
+    } catch (error) {
+        errors.push(error.message);
+    }
+
+    return errors;
+}
+
+function updateCustomIdlCount() {
+    const count = Array.from(idlRegistry.values())
+        .filter(entry => entry.source === "custom").length;
+
+    customIdlCount.textContent = count;
+}
+
+function updateCustomIdlControls() {
+    const disabled = networkSelect.disabled || importingCustomIdls;
+
+    customIdlFile.disabled = disabled;
+
+    customIdlList.querySelectorAll(".custom-idl-remove")
+        .forEach(button => {
+            button.disabled = disabled;
+        });
+}
+
+function resetReviewAfterIdlChange() {
+    verifyInput.dispatchEvent(new Event("input"));
+}
+
+function removeCustomIdl(programId) {
+    if (networkSelect.disabled || importingCustomIdls) {
+        return;
+    }
+    const entry = idlRegistry.get(programId);
+
+    if (!entry || entry.source !== "custom") {
+        return;
+    }
+
+    const confirmed = window.confirm(
+        `Remove this custom IDL?\n\n${entry.name}\n${programId}`
+    );
+
+    if (!confirmed) {
+        return;
+    }
+
+    idlRegistry.delete(programId);
+
+    if (!saveCustomIdls()) {
+        idlRegistry.set(programId, entry);
+
+        setCustomIdlStatus(
+            "Unable to remove custom IDL from local storage.",
+            true
+        );
+
+        return;
+    }
+
+    resetReviewAfterIdlChange();
+    updateCustomIdlCount();
+    renderCustomIdlList();
+    setCustomIdlStatus(`${entry.name}: Removed successfully.`);
+}
+
+function renderCustomIdlList() {
+    customIdlList.replaceChildren();
+
+    for (const [programId, entry] of idlRegistry) {
+        if (entry.source !== "custom") {
+            continue;
+        }
+
+        const item = document.createElement("div");
+        item.className = "custom-idl-item";
+
+        const info = document.createElement("div");
+        info.className = "custom-idl-info";
+
+        const name = document.createElement("strong");
+        name.textContent = `${entry.name} (Unverified)`;
+
+        const address = document.createElement("div");
+        address.className = "custom-idl-address";
+        address.textContent = programId;
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "btn btn-secondary custom-idl-remove";
+        removeBtn.textContent = "Remove";
+
+        removeBtn.addEventListener("click", () => {
+            removeCustomIdl(programId);
+        });
+
+        info.append(name, address);
+        item.append(info, removeBtn);
+        customIdlList.appendChild(item);
+    }
+    updateCustomIdlControls();
+}
+
+function setCustomIdlStatus(message, isError = false) {
+    customIdlStatus.textContent = message;
+    customIdlStatus.classList.toggle("error", isError);
+}
+
+function initializeCustomIdls() {
+    const errors = loadCustomIdls();
+
+    updateCustomIdlCount();
+    renderCustomIdlList();
+
+    if (errors.length) {
+        setCustomIdlStatus(
+            `Unable to restore some custom IDLs: ${errors.join("; ")}`,
+            true
+        );
+    }
+}
+
+async function importCustomIdls(files) {
+    const messages = [];
+    let hasError = false;
+    let imported = 0;
+
+    for (const file of files) {
+        try {
+            if (!file.name.toLowerCase().endsWith(".json")) {
+                throw new Error("Only JSON files are supported.");
+            }
+
+            if (file.size > MAX_CUSTOM_IDL_SIZE) {
+                throw new Error("IDL exceeds the maximum size of 512 KiB.");
+            }
+
+            const idl = JSON.parse(await file.text());
+
+            validateCustomIdl(idl);
+
+            const existing = idlRegistry.get(idl.address);
+            let replace = false;
+
+            if (existing?.source === "custom") {
+                replace = window.confirm(
+                    `Replace the existing custom IDL?\n\n` +
+                    `${existing.name}\n${idl.address}`
+                );
+
+                if (!replace) {
+                    messages.push(`${file.name}: Import cancelled.`);
+                    continue;
+                }
+            }
+
+            registerCustomIdl(idl, replace);
+            imported++;
+
+            messages.push(`${file.name}: Imported successfully.`);
+        } catch (error) {
+            hasError = true;
+            messages.push(`${file.name}: ${error.message}`);
+        }
+    }
+
+    if (imported && !saveCustomIdls()) {
+        hasError = true;
+        messages.push(
+            "Custom IDLs are available for this session but could not be saved."
+        );
+    }
+
+    if (imported) { resetReviewAfterIdlChange(); }
+    updateCustomIdlCount();
+    renderCustomIdlList();
+    setCustomIdlStatus(messages.join("\n"), hasError);
+}
 
 function getProgramIdl(programId) {
     const entry = idlRegistry.get(programId);
@@ -149,6 +428,11 @@ networkSelect.value = selectedNetwork;
 // Verify tab
 const verifyInput = document.getElementById("verify-transaction");
 const verifyBtn = document.getElementById("verify-btn");
+
+const customIdlFile = document.getElementById("custom-idl-file");
+const customIdlCount = document.getElementById("custom-idl-count");
+const customIdlStatus = document.getElementById("custom-idl-status");
+const customIdlList = document.getElementById("custom-idl-list");
 
 // Sign tab
 const signInput = document.getElementById("sign-transaction");
@@ -298,6 +582,7 @@ async function decodeInstructions(message, accountKeys) {
 
             if (entry) {
                 details.program = entry.name;
+                details.idlSource = entry.source;
 
                 const decoded = decodeIdlInstruction(entry.idl, data);
 
@@ -379,6 +664,7 @@ async function decodeInstructions(message, accountKeys) {
             return {
                 ...rawDetails,
                 program: details.program,
+                idlSource: details.idlSource,
                 decodingError: error.message
             };
         }
@@ -595,6 +881,16 @@ function displayInstructions(instructions) {
         addDetail("Program ID", ix.programId);
         addDetail("Instruction", ix.instruction);
 
+        if (ix.idlSource === "builtin") {
+            addDetail("IDL Source", "Built-in");
+        } else if (ix.idlSource === "custom") {
+            addDetail("IDL Source", "Custom (Unverified)");
+            addDetail(
+                "IDL Warning",
+                "This custom IDL has not been verified against the deployed program. Verify the instruction and raw data before signing."
+            );
+        }
+
         if (ix.decodingError) {
             addDetail(
                 "Decoding Warning",
@@ -653,7 +949,8 @@ function displayInstructions(instructions) {
 
         if (
             ix.args &&
-            !["Create Question", "Commit Vote"].includes(ix.instruction)
+            ix.questionText === undefined &&
+            ix.commitment === undefined
         ) {
             ix.args.forEach(arg => {
                 const label = arg.name
@@ -664,6 +961,12 @@ function displayInstructions(instructions) {
                 let value = Array.isArray(arg.value)
                     ? arg.value.join(", ")
                     : String(arg.value);
+
+                if (ix.idlSource === "custom") {
+                    value = JSON.stringify(arg.value, (_, item) =>
+                        typeof item === "bigint" ? item.toString() : item
+                    );
+                }
 
                 if (
                     (ix.programId === PREDICTSOL_DEVNET_PROGRAM_ID ||
@@ -896,7 +1199,7 @@ async function waitForConfirmation(signature) {
 }
 
 verifyInput.addEventListener("input", () => {
-    verifyBtn.disabled = !verifyInput.value.trim();
+    verifyBtn.disabled = importingCustomIdls || !verifyInput.value.trim();
     resetTransactionDetails();
 
     verifiedTransaction = null;
@@ -915,6 +1218,8 @@ verifyInput.addEventListener("input", () => {
 });
 
 verifyBtn.addEventListener("click", async () => {
+    if (importingCustomIdls || networkSelect.disabled) return;
+
     const value = verifyInput.value;
 
     verifiedTransaction = null;
@@ -930,6 +1235,7 @@ verifyBtn.addEventListener("click", async () => {
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
+    updateCustomIdlControls();
     signInput.disabled = true;
 
     try {
@@ -949,6 +1255,7 @@ verifyBtn.addEventListener("click", async () => {
     } finally {
         verifyInput.disabled = false;
         networkSelect.disabled = false;
+        updateCustomIdlControls();
         verifyBtn.disabled = !verifyInput.value.trim();
         signInput.disabled = false;
     }
@@ -976,7 +1283,7 @@ signInput.addEventListener("input", () => {
 function resetSigningResult() {
     signedOutput.value = "";
     broadcastInput.value = verifiedTransaction || "";
-    broadcastBtn.disabled = !verifiedTransaction;
+    broadcastBtn.disabled = importingCustomIdls || !verifiedTransaction;
     broadcastSignature.textContent = "—";
     broadcastStatus.textContent = verifiedTransaction
         ? "Ready to broadcast"
@@ -985,7 +1292,7 @@ function resetSigningResult() {
 }
 
 function updateSignButton() {
-    signBtn.disabled = !signInput.value.trim() ||
+    signBtn.disabled = importingCustomIdls || !signInput.value.trim() ||
         (!keypairFile.files.length && !privateKeyInput.value.trim());
 }
 
@@ -1008,6 +1315,8 @@ privateKeyInput.addEventListener("input", () => {
 });
 
 signBtn.addEventListener("click", async () => {
+    if (importingCustomIdls || networkSelect.disabled) return;
+
     const file = keypairFile.files[0];
     const privateKey = privateKeyInput.value.trim();
 
@@ -1027,6 +1336,7 @@ signBtn.addEventListener("click", async () => {
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
+    updateCustomIdlControls();
 
     resetSigningResult();
     broadcastBtn.disabled = true;
@@ -1060,6 +1370,7 @@ signBtn.addEventListener("click", async () => {
         privateKeyInput.disabled = !signInput.value.trim();
         verifyInput.disabled = false;
         networkSelect.disabled = false;
+        updateCustomIdlControls();
         verifyBtn.disabled = !verifyInput.value.trim();
         broadcastBtn.disabled = !broadcastInput.value.trim();
         updateSignButton();
@@ -1075,6 +1386,8 @@ rpcInput.value = getNetwork().rpcUrl;
 rpcInput.readOnly = true;
 
 broadcastBtn.addEventListener("click", async () => {
+    if (importingCustomIdls || networkSelect.disabled) return;
+
     if (selectedNetwork === "mainnet" && !window.confirm(
       "Broadcast this transaction to Solana Mainnet? This may spend real SOL and cannot be reversed once executed."
     )) {
@@ -1085,6 +1398,7 @@ broadcastBtn.addEventListener("click", async () => {
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
+    updateCustomIdlControls();
     signBtn.disabled = true;
     keypairFile.disabled = true;
     privateKeyInput.disabled = true;
@@ -1111,6 +1425,7 @@ broadcastBtn.addEventListener("click", async () => {
     } finally {
         verifyInput.disabled = false;
         networkSelect.disabled = false;
+        updateCustomIdlControls();
         verifyBtn.disabled = !verifyInput.value.trim();
         signInput.disabled = false;
         keypairFile.disabled = !signInput.value.trim();
@@ -1133,3 +1448,33 @@ networkSelect.addEventListener("change", () => {
     verifyInput.value = "";
     verifyInput.dispatchEvent(new Event("input"));
 });
+
+customIdlFile.addEventListener("change", async () => {
+    const files = Array.from(customIdlFile.files);
+
+    if (!files.length || networkSelect.disabled || importingCustomIdls) {
+        customIdlFile.value = "";
+        return;
+    }
+
+    importingCustomIdls = true;
+    updateCustomIdlControls();
+
+    verifyBtn.disabled = true;
+    signBtn.disabled = true;
+    broadcastBtn.disabled = true;
+
+    try {
+        await importCustomIdls(files);
+    } finally {
+        importingCustomIdls = false;
+        customIdlFile.value = "";
+
+        updateCustomIdlControls();
+        verifyBtn.disabled = !verifyInput.value.trim();
+        broadcastBtn.disabled = !broadcastInput.value.trim();
+        updateSignButton();
+    }
+});
+
+initializeCustomIdls();

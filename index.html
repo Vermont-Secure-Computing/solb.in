@@ -50,6 +50,29 @@
                 Decode and inspect a serialized Solana transaction before signing or broadcasting.
             </p>
 
+            <details id="custom-idls" class="custom-idls">
+            <summary>Custom IDLs (<span id="custom-idl-count">0</span>/5)</summary>
+
+            <p class="description">
+                Import Anchor IDL files to decode instructions from additional programs.
+                Custom IDLs are unverified and stored locally in your browser.
+                Only import IDLs from trusted sources.
+            </p>
+
+            <div class="form-group">
+                <label for="custom-idl-file">Import IDL (JSON)</label>
+                <input
+                    type="file"
+                    id="custom-idl-file"
+                    accept=".json,application/json"
+                    multiple
+                >
+            </div>
+
+            <div id="custom-idl-status" role="status" aria-live="polite"></div>
+            <div id="custom-idl-list"></div>
+        </details>
+
             <div class="form-group">
                 <label for="verify-transaction">Raw Transaction (Base64)</label>
                 <textarea id="verify-transaction" rows="6"
