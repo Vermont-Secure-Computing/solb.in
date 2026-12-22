@@ -16,9 +16,13 @@ Please allow maintainers a reasonable opportunity to investigate and address the
 
 ## Safe Usage
 
-## Safe Usage
-
 Use a trusted local build, start with Devnet, and independently inspect transactions before signing or broadcasting.
+
+Ensure that the selected network matches the network used to generate the transaction.
+
+Transaction review is recommended but is not required before signing or broadcasting. Signing is performed locally without requiring RPC access.
+
+Signing credentials are cleared after a signing attempt or network change. Browser-based key handling cannot guarantee complete erasure of sensitive data from memory.
 
 Transaction details, structural checks and signature verification results are provided for informational purposes only. Successful review or RPC preflight does not guarantee transaction safety or successful execution.
 

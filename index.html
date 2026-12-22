@@ -11,18 +11,8 @@
         <div class="container header-content">
             <div>
                 <h1>Sol TX Tool</h1>
-                <p>Local Solana Transaction Signer & Broadcaster</p>
+                <p>Local Solana Transaction Signer & Broadcaster (Use at your own risk)</p>
             </div>
-            <span class="version">v0.1.0</span>
-        </div>
-    </header>
-
-    <main class="container">
-        <div class="toolbar">
-            <span class="local-status">
-                <span class="status-dot"></span>
-                Local Application
-            </span>
             <div class="network-selector">
                 <label for="network">Network:</label>
                 <select id="network">
@@ -31,12 +21,35 @@
                 </select>
             </div>
         </div>
+    </header>
 
-        <div class="notice">
-            Transaction details and validation results are provided for informational
-            purposes only. You are responsible for reviewing and understanding
-            transactions before signing or broadcasting. Use at your own risk.
-        </div>
+    <main class="container">
+        <details class="signing-credentials">
+            <summary>Signing Credentials</summary>
+            <div class="signing-credentials-content">
+                <p class="description">
+                    Provide a keypair file or Base58 private key to sign a transaction.
+                    Credentials are processed locally and cleared after a signing attempt or network change.
+                </p>
+
+                <div class="form-group">
+                    <label for="keypair-file">Local Keypair File</label>
+                    <input type="file" id="keypair-file" accept=".json">
+                </div>
+
+                <div class="signing-divider">OR</div>
+
+                <div class="form-group">
+                    <label for="private-key">Private Key (Base58)</label>
+                    <input type="password" id="private-key"
+                        placeholder="Enter your Solana private key"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        spellcheck="false">
+                </div>
+
+            </div>
+        </details>
 
         <nav class="tabs" aria-label="Transaction tools">
             <button class="tab active" data-tab="verify">Review</button>
@@ -110,40 +123,15 @@
         <section id="sign" class="tab-content" hidden>
             <h2>Sign Transaction</h2>
             <p class="description">
-                Sign a serialized Solana transaction using your local Solana keypair.
+                Sign a serialized Solana transaction using your signing credentials.
                 Reviewing the transaction before signing is recommended but optional.
             </p>
-
-            <div class="notice">
-                Never share your private key or upload it to an external website.
-                Private keys are processed locally and are not sent to the RPC server.
-                Signing is performed locally. Network access is required for resolving address lookup tables and broadcasting transactions.
-            </div>
 
             <div class="form-group">
                 <label for="sign-transaction">Transaction to Sign (Base64)</label>
                 <textarea id="sign-transaction" rows="6"
                     placeholder="Paste a Base64 transaction or review one first..."
                     spellcheck="false"></textarea>
-            </div>
-
-            <div class="form-group">
-                <label for="keypair-file">Local Keypair File</label>
-                <input type="file" id="keypair-file" accept=".json" disabled>
-                <small>Select your Solana keypair JSON file.</small>
-            </div>
-
-            <div class="signing-divider">OR</div>
-
-            <div class="form-group">
-                <label for="private-key">Private Key (Base58)</label>
-                <input type="password" id="private-key"
-                    placeholder="Enter your Solana private key"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    disabled>
-                <small>Enter your exported Base58 private key.</small>
             </div>
 
             <button id="sign-btn" class="btn btn-primary" disabled>

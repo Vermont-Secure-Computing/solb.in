@@ -30,7 +30,9 @@ Private keys are processed locally within the browser and are not intentionally 
 - **Transaction decoding** — inspect serialized Base64 Solana transactions.
 - **Transaction review** — inspect fee payers, required signers, program IDs, account permissions and instruction data.
 - **Structural checks** — review transaction structure and existing signature validity.
-- **Local signing** — sign transactions using a Solana keypair without surrendering custody of private keys.
+- **Local signing** — sign transactions using a Solana JSON keypair file or Base58 private key without requiring RPC access.
+- **Flexible workflow** — review, sign or broadcast transactions independently.
+- **Custom IDLs** — import supported Anchor IDLs for instruction decoding and retain them in local browser storage.
 - **Multiple signers** — sign transactions requiring multiple signatures while preserving existing signatures from other signers.
 - **Partial signing** — export partially signed transactions for additional signing.
 - **Transaction broadcasting** — submit serialized transactions and monitor confirmation status.
@@ -48,9 +50,11 @@ Private keys are processed locally within the browser and are not intentionally 
 ```mermaid
 flowchart LR
     A[Serialized Transaction] --> B[Review]
-    B --> C[Sign Locally]
-    C --> D[Broadcast]
+    A --> C[Sign Locally]
+    A --> D[Broadcast]
+    B --> C
     B --> D
+    C --> D
     D --> E[Solana Network]
 ```
 
@@ -77,22 +81,30 @@ Users should independently review transaction contents and warnings before proce
 
 ### 2. Sign
 
-Sign the reviewed transaction using one of the following:
+Provide signing credentials using one of the following:
 
 - A Solana CLI-compatible JSON keypair file.
 - A Base58-encoded 64-byte Solana private key.
 
-Signing takes place locally in the browser. The application checks that the supplied keypair matches one of the required transaction signers.
+Signing credentials can be provided before generating or importing a transaction.
 
-Transactions requiring multiple signatures can be signed sequentially. Existing signatures belonging to other signers are preserved when adding or replacing a signature.
+Paste a serialized transaction directly into the Sign tab or use a transaction from the Review tab. Transaction review is recommended but is not required before signing.
 
-The resulting transaction is available in Base64 format and can be copied for additional signing or broadcasting.
+Signing takes place locally in the browser without requiring RPC access. The application performs essential transaction integrity checks and verifies that the supplied keypair matches one of the required transaction signers.
+
+Transactions requiring multiple signatures can be signed sequentially. Existing signature slots belonging to other signers are preserved.
+
+The resulting transaction is available in Base64 format and is automatically populated in the Broadcast tab. It can also be copied for additional signing or broadcasting.
+
+Signing credentials are cleared after a signing attempt or network change.
 
 ### 3. Broadcast
 
-Submit the reviewed or locally signed transaction to the selected Solana network.
+Submit a reviewed, locally signed or externally signed transaction to the selected Solana network.
 
-Transactions signed outside solb.in can also be reviewed and submitted without signing them again within the application.
+Externally signed transactions can be pasted directly into the Broadcast tab without requiring review or signing within the application.
+
+Ensure that the selected network matches the network used to generate the transaction. Transactions using recent blockhashes should be signed and broadcast promptly to avoid expiration.
 
 solb.in verifies the RPC network identity, submits the transaction through the configured RPC endpoint with preflight checks enabled, and monitors its confirmation status.
 
@@ -109,7 +121,7 @@ The transaction signature is displayed upon successful submission for independen
 
 Devnet is selected by default to encourage safe development and testing.
 
-Mainnet signing and broadcasting require additional user confirmation.
+Mainnet broadcasting requires additional user confirmation.
 
 ## Supported Transaction Types
 
@@ -194,12 +206,12 @@ The current implementation includes:
 - Canonical transaction serialization checks.
 - RPC network identity verification.
 - RPC preflight checks during broadcasting.
-- Mainnet confirmation prompts.
+- Mainnet broadcast confirmation prompt.
 - Best-effort clearing of temporary private key data.
 
 ### Security Considerations
 
-Local signing does not mean completely offline operation. Network access is required when resolving address lookup tables and broadcasting transactions.
+Transaction signing does not require network access. Network access is required when resolving address lookup tables during review, broadcasting transactions and monitoring confirmation status.
 
 RPC providers may receive transaction contents and associated public account information.
 
@@ -223,7 +235,8 @@ solb.in is currently under active development.
 - Transaction simulation and fee estimation are not currently provided as separate review features.
 - The application does not perform comprehensive program-specific validation or determine whether a transaction is safe.
 - Compatibility with every Solana program and transaction scenario has not been fully tested.
-- Fully offline operation is not supported for all transaction types.
+- Transaction review involving address lookup tables and transaction broadcasting require network access.
+- Custom IDL decoding is limited to supported Anchor IDL formats and data types.
 
 Test using Devnet and dedicated development keypairs before using Mainnet.
 

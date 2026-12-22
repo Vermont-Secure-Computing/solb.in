@@ -441,3 +441,35 @@ textarea[readonly] {
         align-items: stretch;
     }
 }
+
+.signing-credentials {
+    margin-top: 20px;
+    margin-bottom: 20px;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    background: #fff;
+}
+
+.signing-credentials > summary {
+    padding: 12px 16px;
+    color: #304d70;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.signing-credentials[open] > summary {
+    border-bottom: 1px solid #d1d5db;
+}
+
+.signing-credentials-content {
+    padding: 16px;
+}
+
+header label[for="network"] {
+    color: #d1d5db;
+}
+
+header select {
+    background: #fff;
+    color: #22252d;
+}

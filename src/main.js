@@ -735,7 +735,7 @@ async function resolveAccountKeys(message) {
     }).keySegments().flat();
 }
 
-async function decodeTransaction(value) {
+async function deserializeTransaction(value) {
     const bytes = decodeBase64(value);
     const transaction = VersionedTransaction.deserialize(bytes);
     const message = transaction.message;
@@ -770,6 +770,15 @@ async function decodeTransaction(value) {
     ) {
         throw new Error("Invalid transaction header.");
     }
+
+    return transaction;
+}
+
+async function decodeTransaction(value) {
+    const transaction = await deserializeTransaction(value);
+    const message = transaction.message;
+    const accountKeys = message.staticAccountKeys;
+    const requiredSignatures = message.header.numRequiredSignatures;
 
     const messageBytes = await message.serialize();
     const signerDetails = [];
@@ -1069,7 +1078,7 @@ function displayTransactionDetails(details) {
 }
 
 async function signVerifiedTransaction(value, file, privateKey) {
-    const details = await decodeTransaction(value);
+    const transaction = await deserializeTransaction(value);
 
     if (file && privateKey?.trim()) {
         throw new Error("Please use only one signing method.");
@@ -1114,17 +1123,13 @@ async function signVerifiedTransaction(value, file, privateKey) {
 
         const keypair = await Keypair.fromSecretKey(secretKey);
 
-        const signerIndex = details.signerDetails.findIndex(
-            signer => signer.address === keypair.publicKey.toBase58()
-        );
+        const signerIndex = transaction.message.staticAccountKeys
+            .slice(0, transaction.message.header.numRequiredSignatures)
+            .findIndex(key => key.equals(keypair.publicKey));
 
         if (signerIndex === -1) {
           throw new Error("Keypair does not match any required signer.");
         }
-
-        const transaction = VersionedTransaction.deserialize(
-            decodeBase64(value)
-        );
 
         const existingSignatures = transaction.signatures.map(
             signature => Uint8Array.from(signature)
@@ -1137,12 +1142,9 @@ async function signVerifiedTransaction(value, file, privateKey) {
 
             const signature = existingSignatures[index];
 
-            if (
-                signature.some(byte => byte !== 0) &&
-                signature.some((byte, offset) =>
-                    byte !== transaction.signatures[index][offset]
-                )
-            ) {
+            if (signature.some((byte, offset) =>
+                byte !== transaction.signatures[index][offset]
+            )) {
                 throw new Error("An existing signature was modified.");
             }
         }
@@ -1204,17 +1206,8 @@ verifyInput.addEventListener("input", () => {
 
     verifiedTransaction = null;
     signInput.value = "";
-    keypairFile.value = "";
-    keypairFile.disabled = true;
-    privateKeyInput.value = "";
-    privateKeyInput.disabled = true;
-    signBtn.disabled = true;
-    signedOutput.value = "";
-    broadcastInput.value = "";
-    broadcastBtn.disabled = true;
-    broadcastSignature.textContent = "—";
-    broadcastStatus.textContent = "—";
-    copySignedBtn.disabled = true;
+    resetSigningResult();
+    updateSignButton();
 });
 
 verifyBtn.addEventListener("click", async () => {
@@ -1224,17 +1217,13 @@ verifyBtn.addEventListener("click", async () => {
 
     verifiedTransaction = null;
     signInput.value = "";
-    keypairFile.value = "";
-    privateKeyInput.value = "";
-    keypairFile.disabled = true;
-    privateKeyInput.disabled = true;
-
     updateSignButton();
     resetSigningResult();
     resetTransactionDetails();
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
+    broadcastInput.disabled = true;
     updateCustomIdlControls();
     signInput.disabled = true;
 
@@ -1243,9 +1232,6 @@ verifyBtn.addEventListener("click", async () => {
 
         verifiedTransaction = value.trim();
         signInput.value = verifiedTransaction;
-        keypairFile.disabled = false;
-        privateKeyInput.disabled = false;
-
         broadcastInput.value = verifiedTransaction;
         broadcastBtn.disabled = false;
         broadcastStatus.textContent = "Ready to broadcast";
@@ -1255,9 +1241,11 @@ verifyBtn.addEventListener("click", async () => {
     } finally {
         verifyInput.disabled = false;
         networkSelect.disabled = false;
+        broadcastInput.disabled = false;
         updateCustomIdlControls();
         verifyBtn.disabled = !verifyInput.value.trim();
         signInput.disabled = false;
+        updateSignButton();
     }
 });
 
@@ -1267,15 +1255,6 @@ signInput.addEventListener("input", () => {
     verifyInput.value = "";
     verifyBtn.disabled = true;
     resetTransactionDetails();
-
-    keypairFile.value = "";
-    privateKeyInput.value = "";
-
-    const hasTransaction = Boolean(signInput.value.trim());
-
-    keypairFile.disabled = !hasTransaction;
-    privateKeyInput.disabled = !hasTransaction;
-
     resetSigningResult();
     updateSignButton();
 });
@@ -1322,12 +1301,6 @@ signBtn.addEventListener("click", async () => {
 
     if (!signInput.value.trim() || (!file && !privateKey)) return;
 
-    if (selectedNetwork === "mainnet" && !window.confirm(
-      "You are about to sign a Mainnet transaction involving real SOL. Continue?"
-    )) {
-      return;
-    }
-
     signBtn.disabled = true;
     signInput.disabled = true;
     keypairFile.disabled = true;
@@ -1336,6 +1309,7 @@ signBtn.addEventListener("click", async () => {
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
+    broadcastInput.disabled = true;
     updateCustomIdlControls();
 
     resetSigningResult();
@@ -1348,28 +1322,26 @@ signBtn.addEventListener("click", async () => {
             privateKey
         );
 
-        const details = await decodeTransaction(result);
-
         signedOutput.value = result;
         copySignedBtn.disabled = false;
-
-        displayTransactionDetails(details);
 
         verifiedTransaction = result;
         signInput.value = result;
         broadcastInput.value = result;
         broadcastBtn.disabled = false;
         broadcastStatus.textContent = "Ready to broadcast";
+        showTab("broadcast");
     } catch (error) {
         alert(`Unable to sign transaction: ${error.message}`);
     } finally {
         keypairFile.value = "";
         privateKeyInput.value = "";
         signInput.disabled = false;
-        keypairFile.disabled = !signInput.value.trim();
-        privateKeyInput.disabled = !signInput.value.trim();
+        keypairFile.disabled = false;
+        privateKeyInput.disabled = false;
         verifyInput.disabled = false;
         networkSelect.disabled = false;
+        broadcastInput.disabled = false;
         updateCustomIdlControls();
         verifyBtn.disabled = !verifyInput.value.trim();
         broadcastBtn.disabled = !broadcastInput.value.trim();
@@ -1381,9 +1353,19 @@ copySignedBtn.addEventListener("click", async () => {
     await navigator.clipboard.writeText(signedOutput.value);
 });
 
-broadcastInput.readOnly = true;
 rpcInput.value = getNetwork().rpcUrl;
 rpcInput.readOnly = true;
+
+broadcastInput.addEventListener("input", () => {
+    broadcastBtn.disabled = importingCustomIdls ||
+        networkSelect.disabled ||
+        !broadcastInput.value.trim();
+
+    broadcastSignature.textContent = "—";
+    broadcastStatus.textContent = broadcastInput.value.trim()
+        ? "Ready to broadcast"
+        : "—";
+});
 
 broadcastBtn.addEventListener("click", async () => {
     if (importingCustomIdls || networkSelect.disabled) return;
@@ -1398,6 +1380,7 @@ broadcastBtn.addEventListener("click", async () => {
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
+    broadcastInput.disabled = true;
     updateCustomIdlControls();
     signBtn.disabled = true;
     keypairFile.disabled = true;
@@ -1425,11 +1408,12 @@ broadcastBtn.addEventListener("click", async () => {
     } finally {
         verifyInput.disabled = false;
         networkSelect.disabled = false;
+        broadcastInput.disabled = false;
         updateCustomIdlControls();
         verifyBtn.disabled = !verifyInput.value.trim();
         signInput.disabled = false;
-        keypairFile.disabled = !signInput.value.trim();
-        privateKeyInput.disabled = !signInput.value.trim();
+        keypairFile.disabled = false;
+        privateKeyInput.disabled = false;
         broadcastBtn.disabled = !broadcastInput.value.trim();
         updateSignButton();
     }
@@ -1446,6 +1430,8 @@ networkSelect.addEventListener("change", () => {
     rpcInput.value = getNetwork().rpcUrl;
 
     verifyInput.value = "";
+    keypairFile.value = "";
+    privateKeyInput.value = "";
     verifyInput.dispatchEvent(new Event("input"));
 });
 
