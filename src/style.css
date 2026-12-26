@@ -473,3 +473,20 @@ header select {
     background: #fff;
     color: #22252d;
 }
+
+.private-key-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.private-key-row input {
+    flex: 1;
+    min-width: 0;
+}
+
+.private-key-row .btn {
+    flex-shrink: 0;
+    width: auto;
+    margin: 0;
+}

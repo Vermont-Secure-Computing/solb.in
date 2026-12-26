@@ -438,6 +438,8 @@ const customIdlList = document.getElementById("custom-idl-list");
 const signInput = document.getElementById("sign-transaction");
 const keypairFile = document.getElementById("keypair-file");
 const privateKeyInput = document.getElementById("private-key");
+const privateKeySuffix = document.getElementById("private-key-suffix");
+const clearPrivateKeyBtn = document.getElementById("clear-private-key-btn");
 const signBtn = document.getElementById("sign-btn");
 const signedOutput = document.getElementById("signed-transaction");
 const copySignedBtn = document.getElementById("copy-signed-btn");
@@ -1270,9 +1272,24 @@ function resetSigningResult() {
     copySignedBtn.disabled = true;
 }
 
+// Update private key identification and clear button.
+function updatePrivateKeyControls() {
+    const value = privateKeyInput.value.trim();
+
+    privateKeySuffix.textContent = value.length > 4
+        ? `Last 4 characters: ${value.slice(-4)}`
+        : "Last 4 characters: —";
+
+    clearPrivateKeyBtn.disabled =
+        privateKeyInput.disabled || !privateKeyInput.value.length;
+}
+
+// Enable signing when a transaction and credentials are available.
 function updateSignButton() {
     signBtn.disabled = importingCustomIdls || !signInput.value.trim() ||
         (!keypairFile.files.length && !privateKeyInput.value.trim());
+
+    updatePrivateKeyControls();
 }
 
 keypairFile.addEventListener("change", () => {
@@ -1293,6 +1310,19 @@ privateKeyInput.addEventListener("input", () => {
     resetSigningResult();
 });
 
+// Prevent copying, cutting and dragging the private key.
+["copy", "cut", "dragstart"].forEach(eventName => {
+    privateKeyInput.addEventListener(eventName, event => {
+        event.preventDefault();
+    });
+});
+
+// Clear the private key manually.
+clearPrivateKeyBtn.addEventListener("click", () => {
+    privateKeyInput.value = "";
+    updateSignButton();
+});
+
 signBtn.addEventListener("click", async () => {
     if (importingCustomIdls || networkSelect.disabled) return;
 
@@ -1305,7 +1335,7 @@ signBtn.addEventListener("click", async () => {
     signInput.disabled = true;
     keypairFile.disabled = true;
     privateKeyInput.disabled = true;
-    privateKeyInput.value = "";
+    updatePrivateKeyControls();
     verifyBtn.disabled = true;
     verifyInput.disabled = true;
     networkSelect.disabled = true;
@@ -1335,7 +1365,6 @@ signBtn.addEventListener("click", async () => {
         alert(`Unable to sign transaction: ${error.message}`);
     } finally {
         keypairFile.value = "";
-        privateKeyInput.value = "";
         signInput.disabled = false;
         keypairFile.disabled = false;
         privateKeyInput.disabled = false;
@@ -1385,6 +1414,7 @@ broadcastBtn.addEventListener("click", async () => {
     signBtn.disabled = true;
     keypairFile.disabled = true;
     privateKeyInput.disabled = true;
+    updatePrivateKeyControls();
     signInput.disabled = true;
     broadcastStatus.textContent = "Broadcasting...";
 

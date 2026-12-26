@@ -29,7 +29,7 @@
             <div class="signing-credentials-content">
                 <p class="description">
                     Provide a keypair file or Base58 private key to sign a transaction.
-                    Credentials are processed locally and cleared after a signing attempt or network change.
+                    Private keys are processed locally and retained for repeated signing.
                 </p>
 
                 <div class="form-group">
@@ -41,11 +41,24 @@
 
                 <div class="form-group">
                     <label for="private-key">Private Key (Base58)</label>
-                    <input type="password" id="private-key"
-                        placeholder="Enter your Solana private key"
-                        autocomplete="off"
-                        autocapitalize="off"
-                        spellcheck="false">
+
+                    <div class="private-key-row">
+                        <input type="password" id="private-key"
+                            placeholder="Enter your Solana private key"
+                            autocomplete="off"
+                            autocapitalize="off"
+                            spellcheck="false">
+
+                        <button type="button" id="clear-private-key-btn"
+                            class="btn btn-secondary" disabled>
+                            Clear
+                        </button>
+                    </div>
+
+                    <small id="private-key-suffix">
+                        Last 4 characters: —
+                    </small>
+
                 </div>
 
             </div>

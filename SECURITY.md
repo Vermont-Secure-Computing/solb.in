@@ -22,7 +22,11 @@ Ensure that the selected network matches the network used to generate the transa
 
 Transaction review is recommended but is not required before signing or broadcasting. Signing is performed locally without requiring RPC access.
 
-Signing credentials are cleared after a signing attempt or network change. Browser-based key handling cannot guarantee complete erasure of sensitive data from memory.
+Private keys are retained in the current page for repeated signing and are not intentionally stored in persistent browser storage. Use the Clear button when signing is complete.
+
+Keypair files are cleared after each signing attempt. All signing credentials are cleared when switching networks.
+
+Input masking and clipboard restrictions do not prevent access through browser developer tools or malicious browser extensions. Browser-based key handling cannot guarantee complete erasure of sensitive data from memory.
 
 Transaction details, structural checks and signature verification results are provided for informational purposes only. Successful review or RPC preflight does not guarantee transaction safety or successful execution.
 

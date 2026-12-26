@@ -96,7 +96,9 @@ Transactions requiring multiple signatures can be signed sequentially. Existing 
 
 The resulting transaction is available in Base64 format and is automatically populated in the Broadcast tab. It can also be copied for additional signing or broadcasting.
 
-Signing credentials are cleared after a signing attempt or network change.
+Private keys are retained for repeated signing and can be removed using the Clear button. The last four characters are displayed for identification, while the private key remains masked.
+
+Copying, cutting and dragging from the private key input are blocked. Keypair files are cleared after each signing attempt. All signing credentials are cleared when switching networks.
 
 ### 3. Broadcast
 
